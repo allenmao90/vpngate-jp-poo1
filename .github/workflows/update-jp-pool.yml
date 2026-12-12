@@ -67,7 +67,7 @@ jobs:
 
       - name: Commit updated pool
         run: |
-        git add vpngate-jp.yaml
+         git add vpngate-jp.yaml
           if git diff --cached --quiet -- vpngate-jp.yaml; then
             echo "Japan pool unchanged"
             exit 0
