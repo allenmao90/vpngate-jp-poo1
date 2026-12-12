@@ -1,0 +1,78 @@
+name: Update Japan VPNGate pool
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/update-jp-pool.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-jp-pool
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download pinned generator
+        run: |
+          curl -fsSL \
+            https://raw.githubusercontent.com/erick-hj010/vpngate-auto-sub/32099b1dc2ddf9f227c5c6f16af9428885c9b6ba/scripts/build_clash.py \
+            -o /tmp/build_clash.py
+
+      - name: Generate Japan TCP pool
+        run: |
+          python3 /tmp/build_clash.py \
+            --country JP \
+            --tcp-only \
+            --top-n 12 \
+            --min-main 3 \
+            --out /tmp/vpngate-jp-full.yaml
+
+      - name: Extract proxy-provider file and validate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          text = Path('/tmp/vpngate-jp-full.yaml').read_text()
+          start = text.index('\nproxies:\n') + 1
+          end = text.index('\nproxy-groups:\n', start)
+          provider = text[start:end].strip() + '\n'
+
+          node_count = provider.count('type: openvpn')
+          tcp_count = provider.count('proto: tcp')
+          udp_count = provider.count('proto: udp')
+          if node_count < 3:
+              raise SystemExit(f'Only {node_count} Japan nodes generated; keeping previous pool')
+          if tcp_count != node_count or udp_count:
+              raise SystemExit(f'Unexpected protocols: nodes={node_count} tcp={tcp_count} udp={udp_count}')
+
+          header = (
+              '# Japan residential-broadband proxy provider generated from the public VPN Gate list.\n'
+              '# Contains no airport subscription credential. Updated by GitHub Actions every 6 hours.\n'
+          )
+          Path('vpngate-jp.yaml').write_text(header + provider)
+          print(f'Validated {node_count} Japan TCP OpenVPN nodes')
+          PY
+
+      - name: Commit updated pool
+        run: |
+          if git diff --quiet -- vpngate-jp.yaml; then
+            echo "Japan pool unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vpngate-jp.yaml
+          git commit -m "Update Japan VPNGate pool"
+          git push
