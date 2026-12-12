@@ -67,12 +67,12 @@ jobs:
 
       - name: Commit updated pool
         run: |
-          if git diff --quiet -- vpngate-jp.yaml; then
+        git add vpngate-jp.yaml
+          if git diff --cached --quiet -- vpngate-jp.yaml; then
             echo "Japan pool unchanged"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add vpngate-jp.yaml
           git commit -m "Update Japan VPNGate pool"
           git push
