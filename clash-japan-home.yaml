@@ -1,0 +1,107 @@
+# Japan residential-broadband profile for Clash / Mihomo.
+# 1. Update Clash to the latest version first (Mihomo kernel >= 1.19.34 recommended).
+# 2. Replace <AIRPORT_SUB_URL> below with your own airport subscription URL.
+#    Keep the edited file private: that URL is a credential.
+# 3. Import this edited file as a local profile. The Japan pool provider
+#    updates automatically from GitHub; do not import this template by URL,
+#    or a profile refresh may overwrite your airport URL.
+
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver:
+    - https://8.8.8.8/dns-query#节点选择
+    - https://1.1.1.1/dns-query#节点选择
+  proxy-server-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  default-nameserver:
+    - 223.5.5.5
+
+proxy-providers:
+  airport:
+    type: http
+    url: "<AIRPORT_SUB_URL>"
+    interval: 86400
+    path: ./providers/airport.yaml
+    health-check:
+      enable: true
+      url: "https://1.1.1.1/cdn-cgi/trace"
+      expected-status: 200
+      interval: 300
+      timeout: 10000
+      lazy: true
+
+  japan:
+    type: http
+    url: "https://cdn.jsdelivr.net/gh/allenmao90/vpngate-jp-poo1@main/vpngate-jp.yaml"
+    interval: 21600
+    path: ./providers/japan.yaml
+    proxy: "前置"
+    override:
+      dialer-proxy: "前置"
+    health-check:
+      enable: false
+
+proxy-groups:
+  - name: "前置-自动"
+    type: url-test
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 300
+    timeout: 10000
+    tolerance: 100
+    lazy: true
+    use:
+      - airport
+
+  # Default is automatic. For a sensitive session, select one stable
+  # airport node here manually so the front hop does not change mid-session.
+  - name: "前置"
+    type: select
+    proxies:
+      - "前置-自动"
+    use:
+      - airport
+
+  # Ranked fallback: stays on the first live Japan node instead of
+  # repeatedly switching for small latency differences. Fail-closed:
+  # if every Japan node is down, traffic is rejected rather than
+  # silently exiting through the airport datacenter IP.
+  - name: "日本家宽"
+    type: fallback
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 300
+    timeout: 15000
+    lazy: false
+    use:
+      - japan
+    proxies:
+      - REJECT
+
+  # Manual pin for registration/login: pick one Japan node and keep it
+  # selected for the whole session.
+  - name: "日本手动"
+    type: select
+    use:
+      - japan
+
+  - name: "节点选择"
+    type: select
+    proxies:
+      - "日本家宽"
+      - "日本手动"
+      - "前置"
+      - REJECT
+
+rules:
+  - MATCH,节点选择
